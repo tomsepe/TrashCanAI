@@ -58,37 +58,37 @@ MAX_FILE_CHARS = 10000
 MODEL_PROFILES: dict[str, dict[str, str]] = {
     "trash-fast": {
         "label": "Qwen 2.5 Coder 1.5B (Q8_0)",
-        "hardware": "Dual FirePro D500 100% VRAM (FA on)",
+        "hardware": "Dual Pitcairn 2 GiB 100% VRAM (FA on)",
         "speed": "392.5 pp / 36.6 tg tok/s",
         "role": "Fast autocomplete & quick short snippets",
     },
     "trash-social": {
         "label": "Qwen 2.5 3B Instruct (Q4_K_M)",
-        "hardware": "Dual FirePro D500 100% VRAM (FA on)",
+        "hardware": "Dual Pitcairn 2 GiB 100% VRAM (FA on)",
         "speed": "178.3 pp / 22.1 tg tok/s",
         "role": "Spellcheck, grammar polishing & social hashtags",
     },
     "trash-code": {
         "label": "Qwen 2.5 Coder 7B (Q4_K_M)",
-        "hardware": "Dual FirePro D500 28/28 layers (FA on)",
+        "hardware": "Dual Pitcairn 2 GiB 28/28 layers (FA on)",
         "speed": "74.4 pp / 13.0 tg tok/s",
         "role": "Daily Kotlin / Android / Linux coding",
     },
     "trash-deep": {
         "label": "Qwen 2.5 Coder 14B (Q4_K_M)",
-        "hardware": "Hybrid Dual D500 (24L) + 12c Xeon THP",
+        "hardware": "Hybrid Dual Pitcairn (24L) + 8c Xeon THP",
         "speed": "27.6 pp / 6.40 tg tok/s",
         "role": "Deep debugging & multi-component refactoring",
     },
     "trash-heavy": {
         "label": "Qwen 2.5 Coder 32B (Q4_K_M)",
-        "hardware": "64 GB Quad-Channel ECC Pure CPU (-ngl 0 -t 12 THP)",
+        "hardware": "64 GB Quad-Channel ECC Pure CPU (-ngl 0 -t 8 THP)",
         "speed": "9.06 pp / 2.53 tg tok/s",
         "role": "Heavyweight 64 GB RAM architectural reasoning",
     },
     "trash-vision": {
         "label": "Moondream2 (F16 + mmproj)",
-        "hardware": "Dual FirePro D500 100% VRAM (Vicuna)",
+        "hardware": "Dual Pitcairn 2 GiB 100% VRAM (Vicuna)",
         "speed": "1.75s ViT encoding (~7.8s total)",
         "role": "Accessibility HTML alt-text & image inspection",
     },
@@ -106,37 +106,37 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
     },
     "trash-qwen35-fast": {
         "label": "Qwen 3.5 2B (Q4_K_M)",
-        "hardware": "Dual FirePro D500 (split-mode tensor)",
+        "hardware": "Dual Pitcairn 2 GiB (split-mode tensor)",
         "speed": "Part 2 Tensor-Split target",
         "role": "Modern compact autocomplete & fast local tasks",
     },
     "trash-qwen35-code": {
         "label": "Qwen 3.5 4B (Q4_K_M)",
-        "hardware": "Dual FirePro D500 (split-mode tensor)",
+        "hardware": "Dual Pitcairn 2 GiB (split-mode tensor)",
         "speed": "Part 2 Tensor-Split target",
         "role": "Modern daily coding & local spellcheck",
     },
     "trash-gemma4-e2b": {
         "label": "Gemma 4 E2B (Q4_K_M)",
-        "hardware": "Dual FirePro D500 (split-mode tensor)",
+        "hardware": "Dual Pitcairn 2 GiB (split-mode tensor)",
         "speed": "Part 2 Dense/Vision target",
         "role": "Compact Gemma 4 coding & vision testing",
     },
     "trash-gemma4-e4b": {
         "label": "Gemma 4 E4B (Q4_K_M)",
-        "hardware": "Dual FirePro D500 (split-mode tensor)",
+        "hardware": "Dual Pitcairn 2 GiB (split-mode tensor)",
         "speed": "339.0 pp / 13.28 tg tok/s",
         "role": "Mid-size Gemma 4 coding & vision testing",
     },
     "trash-qwen35-9b": {
         "label": "Qwen 3.5 9B (Q4_K_M)",
-        "hardware": "Dual FirePro D500 100% VRAM (tensor split)",
+        "hardware": "Dual Pitcairn 2 GiB 100% VRAM (tensor split)",
         "speed": "112.7 pp / 14.51 tg tok/s",
         "role": "High-accuracy local coding inside 6 GB VRAM",
     },
     "trash-maple": {
         "label": "Maple Preview 20B (TQ1_0)",
-        "hardware": "Dual FirePro D500 (tensor) or Xeon CPU",
+        "hardware": "Dual Pitcairn 2 GiB (tensor) or Xeon CPU",
         "speed": "343.7 pp / 27.39 tg tok/s",
         "role": "Ultra-fast 20B ternary generation",
     },
@@ -695,7 +695,7 @@ def encode_image_data_uri(image_path: str) -> str:
 
 
 def cmd_alt_text(args: argparse.Namespace) -> int:
-    """Generate HTML accessibility alt-text for an image using Moondream2 on Dual D500s."""
+    """Generate HTML accessibility alt-text for an image using Moondream2 on Dual Pitcairns."""
     data_uri = encode_image_data_uri(args.image)
     prompt = args.prompt or "Write a concise HTML accessibility alt text for this image (one sentence)."
     messages = [
