@@ -1,117 +1,154 @@
-# TrashAI: Reviving the 2013 Mac Pro ("Trash Can") as a Local AI Node
+# TrashAI on Omarchy: the 2013 Mac Pro ("Trash Can") as a Local AI Node
 
-Turning an inexpensive 2013 Apple Mac Pro (`MacPro6,1`, dual FirePro D500 / 64 GB ECC DDR3) into an optimized, OpenAI-compatible local AI server, monitoring dashboard (`trash-top`), CLI workflow (`trash-ai`), and IDE coding assistant on Ubuntu Server.
+Turning an inexpensive 2013 Apple Mac Pro (`MacPro6,1`) into an optimized,
+OpenAI-compatible local AI server, monitoring dashboard (`trash-top`), CLI
+workflow (`trash-ai`), and IDE coding assistant — on **Arch / Omarchy** rather
+than Ubuntu Server.
+
+This branch keeps the upstream Ubuntu path untouched; everything Arch-specific
+lives here. See [`docs/omarchy.md`](docs/omarchy.md) for the full delta.
 
 ---
 
 ## Hardware Architecture
+
 * **System**: Apple Mac Pro Late 2013 (`MacPro6,1`)
-* **CPU**: 12-Core / 24-Thread Intel Xeon E5-2697 v2 @ 2.7 GHz (Ivy Bridge-EP, 130 W TDP, 30 MB L3)
-* **System RAM**: 64 GB Quad-Channel DDR3-1866 ECC (~45–55 GB/s sustained bandwidth)
-* **GPUs**: Dual AMD FirePro D500 (Tahiti, GCN 1.0 / Southern Islands, 3 GB GDDR5 each = 6 GB total VRAM, ~240 GB/s per GPU)
-* **Host OS**: Ubuntu Server (`24.04 LTS`+)
+* **CPU**: 8-Core / 16-Thread Intel Xeon E5-1680 v2 @ 3.0 GHz (Ivy Bridge-EP, AVX + F16C, **no AVX2/FMA3**)
+* **System RAM**: 64 GB Quad-Channel DDR3-1866 ECC (~45–55 GB/s sustained)
+* **GPUs**: Dual AMD Pitcairn / Curacao XT (GCN 1.0 / Southern Islands, **2 GB GDDR5 each = 4 GB total VRAM**)
+* **Host OS**: Omarchy (Arch), Limine boot, `amdgpu` + Mesa RADV Vulkan 1.3
+
+The reference machine upstream is dual FirePro D500 (3 GB each) with a 12-core
+E5-2697 v2. This branch is tuned for the 2 GB / 8-core variant, so preset splits
+and thread counts differ.
 
 ---
 
 ## Why Stock Tools Fail (And How This Setup Fixes It)
 
-1. **No ROCm on GCN 1.0**: ROCm dropped Southern Islands (`gfx600`) years ago. Instead of ROCm, enabling Mesa's open-source **`RADV` Vulkan** driver provides full dual-GPU compute acceleration.
-2. **Legacy `radeon` Kernel Driver Default**: Ubuntu binds Tahiti/GCN 1.0 GPUs to `radeon` by default, which has zero Vulkan support. Switching GRUB/modprobe to **`amdgpu.si_support=1 radeon.si_support=0`** unlocks dual-GPU Vulkan 1.3.
-3. **Ivy Bridge `AVX2` Trap (`SIGILL`)**: The E5-2697 v2 supports **`AVX` + `F16C`** but **not** `AVX2` or `FMA3`. Prebuilt x86-64-v3 binaries crash with `Illegal instruction (core dumped)`. Compiling `llama.cpp` with explicit Ivy Bridge + Vulkan flags resolves this completely.
-4. **System Performance Bottlenecks**: Setting CPU cores to `performance`, forcing AMD DPM `high`, enabling Linux **Transparent Huge Pages (`always`)** (which alone lifted Pure CPU 14B generation by +60%), and setting a `1500 RPM` fan floor (`applesmc`) keep sustained performance deterministic.
+1. **No ROCm on GCN 1.0**: ROCm dropped Southern Islands years ago. Mesa's
+   open-source **RADV Vulkan** driver provides the compute path instead. On Arch
+   this works out of the box — `amdgpu` is already bound and `vulkaninfo` reports
+   two `RADV PITCAIRN` devices at Vulkan 1.3, so the upstream `radeon`→`amdgpu`
+   GRUB step is **deleted, not translated**.
+2. **No `shaderFloat16`, no coopmat**: Southern Islands lacks both, so llama.cpp
+   runs fp32 compute and the scalar flash-attention path. It works; it is just
+   slower than the D500 numbers imply.
+3. **Ivy Bridge `AVX2` trap (`SIGILL`)**: the E5-1680 v2 has `AVX` + `F16C` but
+   not `AVX2`/`FMA3`. Prebuilt x86-64-v3 binaries crash with `Illegal
+   instruction`. Build with explicit ISA flags.
+4. **Vulkan headers may be missing**: `vulkan-headers` is not installed by
+   default and sudo may want a password, so the installer clones
+   KhronosGroup/Vulkan-Headers into `$HOME`. CMake's variable is
+   `Vulkan_INCLUDE_DIR` — the lowercase form is silently ignored.
+5. **System performance**: `performance` governor, AMD DPM `high`, Transparent
+   Huge Pages `always`, and a `1500 RPM` fan floor keep sustained performance
+   deterministic. The fan path is globbed under `hwmon*/` because the upstream
+   `applesmc.768/fan1_min` path is stale on current kernels.
 
 ---
 
-## Quick Start (Fresh Ubuntu 24.04+)
-
-Clone this repository on your 2013 Mac Pro and run the all-in-one setup script as your regular `sudo`-capable user (not as `root`):
+## Quick Start (Fresh Omarchy / Arch)
 
 ```bash
-git clone https://github.com/devwithzachary/TrashCanAI.git ~/TrashCanAI
+git clone -b omarchy https://github.com/tomsepe/TrashCanAI.git ~/TrashCanAI
 cd ~/TrashCanAI
-./scripts/restore-trashcan.sh --part2-models --enable-server-service
-sudo reboot
+./scripts/restore-omarchy.sh --core-models
 ```
 
-After reboot, verify everything in one command:
+Run as your regular `sudo`-capable user, not as `root`.
+
+Options: `--all-models`, `--core-models`, `--moe-models`, `--part2-models`,
+`--skip-models`, `--fan-rpm <rpm>`, `--pin-llama <commit>`,
+`--enable-server-service`, `-y`.
+
+The performance service is installed but **left disabled** — on a machine that is
+also a desktop, system-wide THP/governor pinning is a choice. Enable with
+`sudo systemctl enable --now trashcan-performance.service`.
+
+Verify with:
+
 ```bash
 trash-ai doctor
 ```
-
-Options:
-* `--part2-models`: Download Part 2 models (`Qwen 3.5 0.8B/2B/4B/9B`, `Gemma 4 E2B/E4B/26B-A4B`, `Qwen 3.6 35B-A3B`, `Maple Preview 20B`)
-* `--moe-models`: Download only the 64 GB ECC MoE models (`Gemma 4 26B-A4B` + `Qwen 3.6 35B-A3B`)
-* `--all-models`: Download all 7 Part 1 GGUF models (~39 GB total)
-* `--core-models`: Download Part 1 core 1.5B, 3B, 7B, and Moondream2 Vision weights (~12 GB)
-* `--skip-models`: Skip model downloads
-* `--fan-rpm <rpm>`: Set `applesmc` minimum fan floor (default: `1500` RPM)
-* `--pin-llama`: Pin `llama.cpp` to Part 1 commit `0f35d6d7b` (leave unset for Part 2 MoE / Qwen 3.5 / Gemma 4)
-* `--enable-server-service`: Install/enable a boot-time systemd service for port `8080`
 
 ---
 
 ## Included Tools & Workflows
 
 ### 1. Model Router Server ([`scripts/serve.sh`](scripts/serve.sh) & [`scripts/trashcan-models.ini`](scripts/trashcan-models.ini))
-Runs `llama-server --models-preset ~/.trashcan-models.active.ini --models-max 1` on port `8080`, automatically filtering to only the GGUFs you have downloaded and swapping each task's tuned GPU/CPU split:
 
-| Preset Name | Model | Hardware Strategy | Speed (`pp512 / tg128`) |
-| :--- | :--- | :--- | :--- |
-| `trash-qwen35-fast` | Qwen 3.5 2B (`Q4_K_M`) | Dual D500 Tensor Split (`-sm tensor`, no-think) | **656.4 / 38.1 tok/s** |
-| `trash-qwen35-code` | Qwen 3.5 4B (`Q4_K_M`) | Dual D500 Tensor Split (`-sm tensor`, no-think) | **225.6 / 22.0 tok/s** |
-| `trash-qwen35-9b` | Qwen 3.5 9B (`Q4_K_M`) | 100% Dual D500 Tensor Split (`-sm tensor`) | **112.7 / 14.5 tok/s** |
-| `trash-gemma4-e2b` | Gemma 4 E2B (`Q4_K_M`) | Dual D500 Tensor Split (`-sm tensor`) | **844.9 / 15.1 tok/s** |
-| `trash-gemma4-e4b` | Gemma 4 E4B (`Q4_K_M`) | Dual D500 Tensor Split (`-sm tensor`) | **339.0 / 13.3 tok/s** |
-| `trash-maple` | Maple Preview 20B (`TQ1_0`) | Dual D500 Tensor Split (`-sm tensor`) | **343.7 / 27.4 tok/s** |
-| `trash-moe-gemma` | Gemma 4 26B-A4B (`UD-Q4_K_M`) | 64 GB ECC Pure CPU (`-ngl 0 -t 12` THP) | **59.9 / 11.3 tok/s** |
-| `trash-moe-qwen` | Qwen 3.6 35B-A3B (`UD-Q4_K_M`) | 64 GB ECC Pure CPU (`-ngl 0 -t 12` THP) | **62.3 / 12.0 tok/s** |
-| `trash-code` | Qwen 2.5 Coder 7B (`Q4_K_M`) | Dual D500 28/28L Tensor Split (`-sm tensor`) | **111.2 / 17.7 tok/s** |
-| `trash-vision` | Moondream2 (`F16` + `mmproj`) | Dual D500 Vulkan + Vicuna template | **1.75s ViT** (~7.8s total) |
+Runs `llama-server --models-preset ~/.trashcan-models.active.ini --models-max 1`
+on port `8080`, filtering to only the GGUFs you have downloaded.
 
-Manage the router on the Mac Pro:
 ```bash
-~/serve.sh --daemon   # Start in background & wait until ready
-~/serve.sh --status   # Show PID & active /v1/models
-~/serve.sh --stop     # Stop background router
+~/serve.sh --daemon   # start in background & wait until ready
+~/serve.sh --status   # PID & active /v1/models
+~/serve.sh --stop     # stop
 ```
 
+**Presets register at startup only.** Downloading a model afterwards does not
+make it available — restart the router.
+
 ### 2. Live Telemetry HUD (`trash-top` / [`scripts/dashboard.py`](scripts/dashboard.py))
-Monitors Xeon cores, 64 GB DDR3, dual FirePro D500 load/VRAM/clocks (`radeontop`), loaded router model/slot `/metrics`, and **live hardware wattage + efficiency (`tok/s/W`, `J/tok`)** via **Intel RAPL** and **Apple SMC** (`sudo` required by Linux sysfs):
+
+Cores, RAM, both GPUs, router slot, and live wattage via Intel RAPL and Apple
+SMC. Needs a real TTY; `sudo` for the power rails.
+
 ```bash
 sudo trash-top
-# Optional raw rail inspection:
 sudo trash-top --probe-power
 ```
 
 ### 3. CLI Task Helper (`trash-ai` / [`scripts/trash-ai`](scripts/trash-ai))
-Zero-dependency Python CLI routing everyday tasks cleanly to your Mac Pro router. Save your Mac Pro IP once (no need to export `TRASH_AI_HOST` every shell):
-```bash
-trash-ai config --host <mac-pro-ip>   # optional: --ssh user@<mac-pro-ip>
 
+```bash
+trash-ai config --host <mac-pro-ip>
 trash-ai doctor
-trash-ai status
 trash-ai ask "Explain Transparent Huge Pages in 3 bullet points"
 trash-ai spellcheck "their are too many cable on teh desk"
 trash-ai hashtag --caption "Reviving a 2013 Mac Pro for local AI"
-trash-ai code --file src/Main.kt --lines 10-65 "Review this Compose layout"
+trash-ai code --file src/Main.kt --lines 10-65 "Review this"
 trash-ai alt-text --html screenshot.jpg
 ```
-*(If a default preset isn't downloaded yet, `trash-ai` automatically falls back to the best available model on your router.)*
+
+*(If a default preset isn't downloaded, `trash-ai` falls back to the best
+available model on your router.)*
+
+### 4. Benchmark ([`scripts/bench.py`](scripts/bench.py))
+
+Warmup plus measured prose and code runs against the router, printing prompt and
+generation tok/s:
+
+```bash
+~/bench.py trash-fast
+```
+
+---
+
+## Measured on this hardware
+
+Qwen2.5-Coder-1.5B q8_0, 96 tokens:
+
+| Config | Prompt | Generation |
+| --- | --- | --- |
+| Dual, tensor split 1,1 | 132.0 t/s | 31.7 t/s |
+| Dual, layer split | 119.9 t/s | 32.9 t/s |
+| Single idle card | 99.0 t/s | 36.4 t/s |
+| CPU only, -t 16 | 75.4 t/s | 23.8 t/s |
+
+Qwen2.5-3B q4_k_m, dual tensor split: 92.8 pp / 21.2 tg prose, 96.1 pp / 21.0 tg
+code.
+
+The upstream README quotes 392.5 pp / 36.6 tg for the 1.5B on dual D500 — about
+three times this, explained by 2 GB cards instead of 3 GB, no fp16, no coopmat,
+and one card sharing VRAM with the compositor.
 
 ---
 
 ## Documentation
-* [`docs/hardware-and-driver-setup.md`](docs/hardware-and-driver-setup.md): Step-by-step `amdgpu` GRUB/modprobe, Vulkan `RADV`, and Ivy Bridge `llama.cpp` manual setup.
-* [`docs/model-strategy.md`](docs/model-strategy.md): 3-Tier model selection strategy across Dual 3 GB VRAM and 64 GB DDR3 RAM.
-* [`docs/benchmarks.md`](docs/benchmarks.md): Standardized speed, multimodal vision, and power-efficiency measurements.
-* [`docs/benchmark-setup-guide.md`](docs/benchmark-setup-guide.md): Reproducible multi-platform benchmarking methodology.
 
----
-
-## v2 / Part 2 Updates
-* **Zero-Config `serve.sh` & Daemon Mode**: Automatically filters `~/.trashcan-models.ini` to only downloaded GGUFs, switches Dual-D500 presets to `-sm tensor` (`+33%` gen / `+51%` prefill on `7B`), and adds `--daemon`, `--status`, and `--stop`.
-* **MoE & Modern Model Presets (`scripts/trashcan-models.ini`, `scripts/download-models.sh`)**: Added `--moe` and `--part2` bundles for **Gemma 4 26B-A4B**, **Qwen 3.6 35B-A3B**, **Qwen 3.5 (0.8B/2B/4B/9B)**, **Gemma 4 (E2B/E4B)**, and **Maple Preview 20B**, with `reasoning-budget = 0` on fast presets.
-* **Thermal Safeguard (`scripts/restore-trashcan.sh`)**: Raised the default `applesmc` minimum fan floor from `1300` to **`1500` RPM** (configurable via `--fan-rpm <rpm>`) and enabled `-DGGML_LTO=ON`.
-* **Easier `trash-ai` CLI (`scripts/trash-ai`)**: Added `trash-ai config --host <ip>`, `trash-ai doctor`, `trash-ai ask`, local `~/serve.sh --daemon` auto-start, smart preset fallback, and `TRASH_AI_HOST` / HTTP 400 fixes.
-
-
+* [`docs/omarchy.md`](docs/omarchy.md): the Arch delta, the `Vulkan_INCLUDE_DIR` trap, hardware deltas, operational gotchas, optional open-webui service.
+* [`docs/hardware-and-driver-setup.md`](docs/hardware-and-driver-setup.md): upstream Ubuntu driver guide (not applicable here).
+* [`docs/model-strategy.md`](docs/model-strategy.md): tier strategy across VRAM and RAM.
+* [`docs/benchmarks.md`](docs/benchmarks.md): upstream measurement methodology.
