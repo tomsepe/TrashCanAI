@@ -146,6 +146,14 @@ and one card sharing VRAM with the compositor.
 
 ---
 
+## Credits & transparency
+
+Upstream project and original design: [devwithzachary/TrashCanAI](https://github.com/devwithzachary/TrashCanAI). The Ubuntu path, the model router, `trash-ai`, `trash-top`, and the benchmark methodology are all his; this branch only adds the Arch/Omarchy install path and retunes the presets.
+
+This fork was developed, written, and tested using **Hermes Agent** with a local **Qwen4-35B-A3B** model running on llama.cpp across **dual Tesla P40** GPUs.
+
+---
+
 ## Documentation
 
 * [`docs/omarchy.md`](docs/omarchy.md): the Arch delta, the `Vulkan_INCLUDE_DIR` trap, hardware deltas, operational gotchas, optional open-webui service.
